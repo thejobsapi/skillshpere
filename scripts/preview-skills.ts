@@ -7,10 +7,13 @@ const url = new URL('https://api.thejobsapi.com/v1/demo/jobs?limit=100');
 const seen = new Set<number>();
 const counts = skills.map(skill => ({ skill, inTitle: 0, descriptionOnly: 0 }));
 
+let refreshedAt: string | undefined;
 while (true) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`Sample request returned HTTP ${response.status}`);
   const page = await response.json();
+  refreshedAt ??= page.sample.refreshed_at;
+  if (page.sample.refreshed_at !== refreshedAt) throw new Error('The daily sample refreshed. Run again.');
   const before = seen.size;
   for (const job of page.jobs) {
     if (seen.has(job.id)) continue;
@@ -20,10 +23,10 @@ while (true) {
       else if (mentionsSkill(job.description_text ?? '', row.skill)) row.descriptionOnly++;
     }
   }
-  if (!page.next_cursor || seen.size >= page.sample.size) break;
-  if (before === seen.size) throw new Error('No new jobs on the next sample page');
+  if (seen.size === page.sample.size) break;
+  if (!page.next_cursor || before === seen.size) throw new Error('Incomplete sample. Run again.');
   url.searchParams.set('cursor', page.next_cursor);
 }
 
-console.log(`Skill mentions in ${seen.size} US sample postings`);
+console.log(`Skill mentions in ${seen.size} US sample postings (refreshed ${refreshedAt})`);
 console.table(counts);
